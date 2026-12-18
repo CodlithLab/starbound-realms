@@ -171,6 +171,15 @@ Last updated: 2024-11-21
 
 ## Resources Contract
 
+### Mining cap clarification
+
+The resources contract does not define a separate per-system lifetime mining
+cap. A successful `mine` call mints `completed_periods * resource_yield`, where
+each complete period is 300 seconds and partial time carries forward. The
+system's declared `resource_yield` is therefore the intentional rate boundary;
+adding an independent cap would change the documented economy rather than
+enforce an existing rule (issue #398).
+
 ### `initialize`
 - **CPU Instructions**: ~15,000
 - **Memory Bytes**: ~5,000

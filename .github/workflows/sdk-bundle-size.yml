@@ -45,3 +45,6 @@ jobs:
             echo "SDK bundle size exceeds the 250 KiB budget." >&2
             exit 1
           fi
+
+      - name: Verify per-client tree-shaking
+        run: node sdk/scripts/check-tree-shaking.mjs

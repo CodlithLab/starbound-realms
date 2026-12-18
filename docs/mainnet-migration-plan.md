@@ -34,7 +34,7 @@ Soroban's `require_auth` works natively against multi-sig Stellar accounts — n
 
 No signer key should ever be stored in a `.env` file, CI secret, or cloud service on mainnet.
 
-The multi-sig account itself becomes the `admin` passed to each `initialize` call at deployment time. Issue #224 tracks adding explicit n-of-m threshold enforcement at the contract level as an additional safety layer.
+The multi-sig account itself becomes the `admin` passed to each `initialize` call at deployment time. Issue #224 (closed) originally tracked adding explicit n-of-m threshold enforcement at the contract level as an additional safety layer; that work is still outstanding and is now tracked by #356 (design) and #357 (implementation). **This mainnet migration plan should not be treated as launch-ready until #356/#357 are resolved** — until then, contract-level admin authority relies entirely on the Stellar account's own signing thresholds, with no additional enforcement in the contracts themselves.
 
 ---
 

@@ -6,6 +6,8 @@
  * it transitions to half-open state and allows one retry attempt.
  */
 
+import { recordCircuitBreakerTrip } from '../api/routes/metrics';
+
 export enum CircuitState {
   Closed = 'closed',      // Normal operation
   Open = 'open',          // Blocking requests after failures
@@ -80,6 +82,7 @@ export class CircuitBreaker {
 
     if (newState === CircuitState.Open) {
       this.openedAt = Date.now();
+      recordCircuitBreakerTrip();
     } else if (newState === CircuitState.Closed) {
       this.openedAt = null;
       this.consecutiveFailures = 0;

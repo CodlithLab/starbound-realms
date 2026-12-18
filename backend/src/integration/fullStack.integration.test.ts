@@ -31,6 +31,7 @@ import { EventListenerHandle } from '../indexer/eventListener';
 import { createGalaxyRouter } from '../api/routes/galaxy';
 import { createPlayerRouter } from '../api/routes/player';
 import { createLeaderboardRouter } from '../api/routes/leaderboard';
+import { createTradeRouter } from '../api/routes/trade';
 import { errorHandler } from '../api/middleware/errorHandler';
 
 // ── Environment detection ─────────────────────────────────────────────────────
@@ -180,6 +181,7 @@ function buildApi(db: Pool) {
   app.use('/galaxy', createGalaxyRouter(db));
   app.use('/player', createPlayerRouter(db));
   app.use('/leaderboard', createLeaderboardRouter(db));
+  app.use('/trades', createTradeRouter(db));
   app.use(errorHandler);
   return app;
 }
@@ -299,5 +301,28 @@ describe.skipIf(skipReason !== null)('full stack: mock RPC -> indexer -> process
     expect(again.body.player.systems_owned).toBe(1);
 
     expect(indexerErrors).toEqual([]);
+  }, 30_000);
+
+  it('trade offer lifecycle: create -> list -> accept persists through the real routes and DB (#389)', async () => {
+    const api = buildApi(db);
+    const maker = Keypair.random().publicKey();
+    const taker = Keypair.random().publicKey();
+
+    const created = await request(api)
+      .post('/trades')
+      .send({ maker, offer_resource: 'Iron', offer_amount: '10', want_resource: 'Gold', want_amount: '5' });
+    expect(created.status).toBe(201);
+    const offerId = created.body.trade.offer_id;
+
+    const listed = await request(api).get('/trades');
+    expect(listed.status).toBe(200);
+    expect(listed.body.trades.some((t: { offer_id: number }) => t.offer_id === offerId)).toBe(true);
+
+    const accepted = await request(api).post(`/trades/${offerId}/accept`).send({ taker });
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.trade.status).toBe('accepted');
+
+    const { rows } = await db.query('SELECT status, taker FROM trade_offers WHERE offer_id = $1', [offerId]);
+    expect(rows[0]).toMatchObject({ status: 'accepted', taker });
   }, 30_000);
 });

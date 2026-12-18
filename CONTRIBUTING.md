@@ -54,6 +54,9 @@ cd frontend && pnpm dev
 
 Full setup instructions: [`docs/contributing.md`](docs/contributing.md)
 
+For common Soroban RPC and contract-call failures during local development,
+see [`docs/rpc-troubleshooting.md`](docs/rpc-troubleshooting.md).
+
 ---
 
 ## End-to-End Tests
@@ -163,6 +166,28 @@ fn is_system_unclaimed(system: &StarSystem) -> bool {
 If you add a boundary check like `hp > 0`, try changing it to `hp >= 0` and confirm your test catches the difference.
 
 > A test that only passes against correct code is not a safety net — it is a false sense of security.
+
+## Common Gotchas
+
+### The `TEST_COVERAGE_FIXES.md` pattern
+
+[`TEST_COVERAGE_FIXES.md`](../TEST_COVERAGE_FIXES.md) is a running log, not a planning doc. When a
+PR closes one or more "add a test for X" issues, append a `## #<issue> — <original issue title>`
+section listing the file(s) added and what each new test covers. If investigating an issue finds
+the behavior already covered or already implemented, say so explicitly (e.g. "No additional work
+needed") instead of adding a test for its own sake. Keep each entry to a few bullet points — it's
+a changelog for reviewers, not documentation for users.
+
+### SAC admin handoff (resources contract)
+
+The `IRON`, `NRGY`, and `PLSM` tokens are Stellar Asset Contracts (SACs), not custom token
+contracts — see [SAC in the glossary](docs/glossary.md#sac-stellar-asset-contract). Each SAC starts
+with its issuer account as admin. Before `resources.mine` or `resources.mint` can work, `set_admin`
+must be called on each SAC to hand admin rights to the deployed `resources` contract address (see
+[Mainnet Migration Plan, step 3](docs/mainnet-migration-plan.md)). Forgetting this handoff — or
+running it against the wrong SAC address — is the most common reason a fresh local or testnet
+deployment fails with an auth error on first mine/mint rather than at deploy time. `setup-testnet.sh`
+performs this step for testnet; any new deployment script must do the same.
 
 ## GitHub labels
 

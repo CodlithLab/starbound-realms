@@ -5,12 +5,14 @@ interface Metrics {
   httpRequestsTotal: number;
   httpRequestDurationMs: number[];
   indexerLedgerLag: number | null;
+  indexerCircuitBreakerTripsTotal: number;
 }
 
 const metrics: Metrics = {
   httpRequestsTotal: 0,
   httpRequestDurationMs: [],
   indexerLedgerLag: null,
+  indexerCircuitBreakerTripsTotal: 0,
 };
 
 /** Increments the HTTP request counter. */
@@ -32,11 +34,17 @@ export function updateIndexerLag(lag: number): void {
   metrics.indexerLedgerLag = lag;
 }
 
+/** Increments the counter tracking how many times the indexer's circuit breaker has tripped (opened). */
+export function recordCircuitBreakerTrip(): void {
+  metrics.indexerCircuitBreakerTripsTotal++;
+}
+
 /** Resets all metrics (primarily for testing). */
 export function resetMetrics(): void {
   metrics.httpRequestsTotal = 0;
   metrics.httpRequestDurationMs = [];
   metrics.indexerLedgerLag = null;
+  metrics.indexerCircuitBreakerTripsTotal = 0;
 }
 
 /** Calculates the 50th, 90th, and 99th percentile from a sorted array of durations. */
@@ -82,6 +90,10 @@ export function createMetricsHandler(_db: Pool): RequestHandler {
       '# HELP indexer_ledger_lag Ledger lag for the indexer (null when not available)',
       '# TYPE indexer_ledger_lag gauge',
       metrics.indexerLedgerLag !== null ? `indexer_ledger_lag ${metrics.indexerLedgerLag}` : '# indexer_ledger_lag not available',
+      '',
+      '# HELP indexer_circuit_breaker_trips_total Total number of times the indexer circuit breaker has opened',
+      '# TYPE indexer_circuit_breaker_trips_total counter',
+      `indexer_circuit_breaker_trips_total ${metrics.indexerCircuitBreakerTripsTotal}`,
     ].join('\n');
 
     res.setHeader('content-type', 'text/plain; version=0.0.4');

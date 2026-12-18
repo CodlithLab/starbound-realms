@@ -196,6 +196,24 @@ As the game grows, the economy must scale:
 
 ---
 
+## FAQ
+
+### Why do balances live on Stellar Asset Contracts, not in the `resources` contract?
+
+`resources` never stores player token balances itself. `IRON`, `NRGY`, and `PLSM` are each a
+[SAC](glossary.md#sac-stellar-asset-contract) — a standard Stellar asset wrapped in a built-in
+Soroban contract — and `resources` is only the SAC *admin*, authorized to call `mint`/`burn` on
+them. This means:
+
+- Players hold real, transferable Stellar assets, not an internal ledger entry only this game understands.
+- Balances show up in any wallet or block explorer, and can be sent or traded on the DEX, with no custom code required.
+- `resources.mine` still requires the player's own signature (`require_auth`) — the contract can mint on the SAC, but can't move tokens out of a player's account without their authorization.
+
+The tradeoff is the handoff step this depends on: `set_admin` must be called on each SAC to make
+`resources` its admin before minting works at all. See the
+["SAC admin handoff" gotcha](../CONTRIBUTING.md#sac-admin-handoff-resources-contract) in
+`CONTRIBUTING.md` for what that step is and why it's easy to miss on a fresh deployment.
+
 ## Next Steps for Contributors
 
 If you're working on economy features:

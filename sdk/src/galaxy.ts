@@ -145,4 +145,58 @@ export class GalaxyClient {
       sign,
     });
   }
+
+  /**
+   * Record that the given player has scouted a system.
+   *
+   * @param playerAddress - The Stellar address of the scouting player.
+   * @param systemId - The numeric ID of the system being scouted.
+   * @param sign - A {@link TransactionSigner} that provides the player's signature.
+   * @returns A promise that resolves when the scout transaction is confirmed on-chain.
+   * @throws If the system does not exist or the transaction fails.
+   */
+  async scoutSystem(playerAddress: string, systemId: number, sign: TransactionSigner): Promise<void> {
+    validateStellarAddress(playerAddress);
+    validateNonNegativeInteger(systemId, 'systemId');
+    const contract = new Contract(this.client.contractIds.galaxyMap);
+    await this.client.submitTransaction({
+      sourceAddress: playerAddress,
+      operation: contract.call(
+        'scout_system',
+        nativeToScVal(playerAddress, { type: 'address' }),
+        nativeToScVal(systemId, { type: 'u32' })
+      ),
+      sign,
+    });
+  }
+
+  /**
+   * Fetch all system IDs a player has scouted.
+   *
+   * @param playerAddress - The Stellar address of the player.
+   * @returns An array of numeric system IDs the player has scouted.
+   *   Returns an empty array if the player has scouted nothing.
+   */
+  async getScouted(playerAddress: string): Promise<number[]> {
+    validateStellarAddress(playerAddress);
+    return this.client.simulateReadCall<number[]>(this.client.contractIds.galaxyMap, 'get_scouted', [
+      nativeToScVal(playerAddress, { type: 'address' }),
+    ]);
+  }
+
+  /**
+   * Check whether a player has scouted a given system.
+   *
+   * @param playerAddress - The Stellar address of the player.
+   * @param systemId - The numeric ID of the system to check.
+   * @returns Whether `playerAddress` has ever scouted `systemId`.
+   */
+  async isScoutedBy(playerAddress: string, systemId: number): Promise<boolean> {
+    validateStellarAddress(playerAddress);
+    validateNonNegativeInteger(systemId, 'systemId');
+    return this.client.simulateReadCall<boolean>(this.client.contractIds.galaxyMap, 'is_scouted_by', [
+      nativeToScVal(playerAddress, { type: 'address' }),
+      nativeToScVal(systemId, { type: 'u32' }),
+    ]);
+  }
 }

@@ -21,6 +21,10 @@ pub enum DataKey {
     OpenTradeOffers,
     TradeOffer(u64),
     Paused,
+    MintApprovers,
+    MintThreshold,
+    NextMintRequestId,
+    PendingMint(u64),
 }
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -70,6 +74,17 @@ pub struct StarSystem {
     pub defense_rating: u32,
     pub last_claimed: u64,
     pub upgrade_level: u32,
+}
+
+/// A pending multi-sig-gated mint, awaiting enough approvals to execute.
+/// See `docs/design/multisig-admin.md` (#357).
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct MintRequest {
+    pub to: Address,
+    pub resource: ResourceType,
+    pub amount: i128,
+    pub approvers: Vec<Address>,
 }
 
 /// The slice of the galaxy-map contract this contract depends on.
@@ -166,12 +181,89 @@ impl ResourcesContract {
         admin.require_auth();
         require_not_paused(&env);
 
-        let token_addr = Self::token_addr(&env, &resource);
-        let client = token::StellarAssetClient::new(&env, &token_addr);
-        client.mint(&to, &amount);
+        if mint_threshold(&env) > 1 {
+            panic!("mint requires multisig approval: use propose_mint/approve_mint");
+        }
 
-        env.events()
-            .publish((symbol_short!("minted"), to), (resource, amount));
+        execute_mint(&env, to, resource, amount);
+    }
+
+    /// Admin-only. Configures the approver set and threshold gating `mint`
+    /// once `threshold > 1` (#357, see `docs/design/multisig-admin.md`).
+    /// With no configuration, `mint` keeps its original single-admin
+    /// behavior (threshold defaults to 1, approvers default to `[admin]`).
+    pub fn configure_mint_approvers(env: Env, caller: Address, approvers: Vec<Address>, threshold: u32) {
+        caller.require_auth();
+        verify_caller_is_admin(&env, &caller);
+
+        if threshold == 0 || threshold > approvers.len() {
+            panic!("invalid mint threshold");
+        }
+
+        env.storage().instance().set(&DataKey::MintApprovers, &approvers);
+        env.storage().instance().set(&DataKey::MintThreshold, &threshold);
+    }
+
+    /// Proposes a mint, recording the caller as its first approval. Mints
+    /// immediately if that alone meets the threshold (e.g. threshold 1),
+    /// otherwise stores the request for further `approve_mint` calls.
+    /// Returns the request id.
+    pub fn propose_mint(env: Env, caller: Address, to: Address, resource: ResourceType, amount: i128) -> u64 {
+        caller.require_auth();
+        require_not_paused(&env);
+        require_mint_approver(&env, &caller);
+
+        let mut approvers = Vec::new(&env);
+        approvers.push_back(caller);
+        let request = MintRequest { to, resource, amount, approvers };
+
+        let request_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextMintRequestId)
+            .unwrap_or(0);
+        env.storage()
+            .instance()
+            .set(&DataKey::NextMintRequestId, &(request_id + 1));
+
+        if request.approvers.len() >= mint_threshold(&env) {
+            execute_mint(&env, request.to, request.resource, request.amount);
+        } else {
+            env.storage()
+                .persistent()
+                .set(&DataKey::PendingMint(request_id), &request);
+        }
+
+        request_id
+    }
+
+    /// Adds the caller's approval to a pending mint request. A caller who
+    /// already approved this request is a no-op, not a second approval.
+    /// Once approvals meet the threshold, mints and clears the request.
+    pub fn approve_mint(env: Env, caller: Address, request_id: u64) {
+        caller.require_auth();
+        require_not_paused(&env);
+        require_mint_approver(&env, &caller);
+
+        let mut request: MintRequest = env
+            .storage()
+            .persistent()
+            .get(&DataKey::PendingMint(request_id))
+            .expect("mint request not found");
+
+        if request.approvers.first_index_of(caller.clone()).is_some() {
+            return;
+        }
+        request.approvers.push_back(caller);
+
+        if request.approvers.len() >= mint_threshold(&env) {
+            env.storage().persistent().remove(&DataKey::PendingMint(request_id));
+            execute_mint(&env, request.to, request.resource, request.amount);
+        } else {
+            env.storage()
+                .persistent()
+                .set(&DataKey::PendingMint(request_id), &request);
+        }
     }
 
     /// Registers the `galaxy-map` contract address that [`ResourcesContract::mine`] queries to verify
@@ -624,6 +716,46 @@ fn verify_caller_is_admin(env: &Env, caller: &Address) {
     }
 }
 
+/// Defaults to 1 (single-admin, backward compatible) when `configure_mint_approvers` was never called.
+fn mint_threshold(env: &Env) -> u32 {
+    env.storage()
+        .instance()
+        .get(&DataKey::MintThreshold)
+        .unwrap_or(1)
+}
+
+/// Defaults to `[admin]` when `configure_mint_approvers` was never called.
+fn mint_approvers(env: &Env) -> Vec<Address> {
+    env.storage()
+        .instance()
+        .get(&DataKey::MintApprovers)
+        .unwrap_or_else(|| {
+            let admin: Address = env
+                .storage()
+                .instance()
+                .get(&DataKey::Admin)
+                .expect("not initialized");
+            let mut approvers = Vec::new(env);
+            approvers.push_back(admin);
+            approvers
+        })
+}
+
+fn require_mint_approver(env: &Env, caller: &Address) {
+    if mint_approvers(env).first_index_of(caller.clone()).is_none() {
+        panic!("caller is not a mint approver");
+    }
+}
+
+fn execute_mint(env: &Env, to: Address, resource: ResourceType, amount: i128) {
+    let token_addr = ResourcesContract::token_addr(env, &resource);
+    let client = token::StellarAssetClient::new(env, &token_addr);
+    client.mint(&to, &amount);
+
+    env.events()
+        .publish((symbol_short!("minted"), to), (resource, amount));
+}
+
 fn is_paused(env: &Env) -> bool {
     env.storage()
         .instance()
@@ -778,6 +910,102 @@ mod tests {
         assert_eq!(topics, (symbol_short!("minted"), player).into_val(&env));
         let payload: (ResourceType, i128) = data.into_val(&env);
         assert_eq!(payload, (ResourceType::Energy, 7));
+    }
+
+    #[test]
+    #[should_panic(expected = "mint requires multisig approval")]
+    fn mint_panics_once_threshold_is_above_one() {
+        let env = Env::default();
+        let fx = setup_resources(&env);
+        let approver2 = Address::generate(&env);
+        let player = Address::generate(&env);
+        let mut approvers = Vec::new(&env);
+        approvers.push_back(fx.admin.clone());
+        approvers.push_back(approver2);
+        fx.client.configure_mint_approvers(&fx.admin, &approvers, &2);
+
+        fx.client.mint(&player, &ResourceType::Iron, &1);
+    }
+
+    #[test]
+    fn propose_mint_below_threshold_does_not_mint() {
+        let env = Env::default();
+        let fx = setup_resources(&env);
+        let approver2 = Address::generate(&env);
+        let player = Address::generate(&env);
+        let mut approvers = Vec::new(&env);
+        approvers.push_back(fx.admin.clone());
+        approvers.push_back(approver2);
+        fx.client.configure_mint_approvers(&fx.admin, &approvers, &2);
+
+        fx.client.propose_mint(&fx.admin, &player, &ResourceType::Iron, &100);
+
+        assert_eq!(fx.client.balance(&player, &ResourceType::Iron), 0);
+    }
+
+    #[test]
+    fn approve_mint_at_threshold_mints() {
+        let env = Env::default();
+        let fx = setup_resources(&env);
+        let approver2 = Address::generate(&env);
+        let player = Address::generate(&env);
+        let mut approvers = Vec::new(&env);
+        approvers.push_back(fx.admin.clone());
+        approvers.push_back(approver2.clone());
+        fx.client.configure_mint_approvers(&fx.admin, &approvers, &2);
+        let request_id = fx.client.propose_mint(&fx.admin, &player, &ResourceType::Iron, &100);
+
+        fx.client.approve_mint(&approver2, &request_id);
+
+        assert_eq!(fx.client.balance(&player, &ResourceType::Iron), 100);
+    }
+
+    #[test]
+    fn approve_mint_duplicate_approver_does_not_double_count() {
+        let env = Env::default();
+        let fx = setup_resources(&env);
+        let approver2 = Address::generate(&env);
+        let approver3 = Address::generate(&env);
+        let player = Address::generate(&env);
+        let mut approvers = Vec::new(&env);
+        approvers.push_back(fx.admin.clone());
+        approvers.push_back(approver2.clone());
+        approvers.push_back(approver3);
+        fx.client.configure_mint_approvers(&fx.admin, &approvers, &3);
+        let request_id = fx.client.propose_mint(&fx.admin, &player, &ResourceType::Iron, &100);
+
+        // Same approver re-approving must not count twice toward the threshold.
+        fx.client.approve_mint(&approver2, &request_id);
+        fx.client.approve_mint(&approver2, &request_id);
+
+        assert_eq!(fx.client.balance(&player, &ResourceType::Iron), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "caller is not a mint approver")]
+    fn propose_mint_panics_for_a_non_approver() {
+        let env = Env::default();
+        let fx = setup_resources(&env);
+        let approver2 = Address::generate(&env);
+        let stranger = Address::generate(&env);
+        let player = Address::generate(&env);
+        let mut approvers = Vec::new(&env);
+        approvers.push_back(fx.admin.clone());
+        approvers.push_back(approver2);
+        fx.client.configure_mint_approvers(&fx.admin, &approvers, &2);
+
+        fx.client.propose_mint(&stranger, &player, &ResourceType::Iron, &100);
+    }
+
+    #[test]
+    #[should_panic(expected = "invalid mint threshold")]
+    fn configure_mint_approvers_panics_when_threshold_exceeds_approver_count() {
+        let env = Env::default();
+        let fx = setup_resources(&env);
+        let mut approvers = Vec::new(&env);
+        approvers.push_back(fx.admin.clone());
+
+        fx.client.configure_mint_approvers(&fx.admin, &approvers, &2);
     }
 
     #[test]

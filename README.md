@@ -278,6 +278,7 @@ New to the project? Start here:
 - **[Engineering Guidelines](docs/engineering-guidelines.md)** — Code standards, testing, and architecture
 - **[Architecture](docs/architecture.md)** — System design and contract relationships
 - **[Mainnet Migration Plan](docs/mainnet-migration-plan.md)** — Roadmap to production launch
+- **[Branch Protection](docs/branch-protection.md)** — Required CI checks a PR must pass to merge
 
 ---
 

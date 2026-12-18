@@ -1,0 +1,94 @@
+{
+  "nav": {
+    "brand": "✦ STARBOUND REALMS",
+    "leaderboard": "Clasificación",
+    "github": "GitHub",
+    "docs": "Documentación"
+  },
+  "hero": {
+    "badge": "⚡ Construido en Stellar · Impulsado por Soroban",
+    "title": "Conquista la Galaxia.\nPosee Todo.",
+    "subtitle": "Un juego de estrategia totalmente on-chain en la red Stellar. Reclama sistemas estelares, extrae activos reales de Stellar, construye flotas y lucha por el dominio galáctico — sin servidores, sin necesidad de confianza.",
+    "connect": "Conectar Freighter",
+    "connected": "✓ Conectado — {{address}}",
+    "connectedAria": "Billetera conectada: {{address}}",
+    "copy": "📋 Copiar",
+    "copied": "¡Copiado!",
+    "copyAria": "Copiar dirección de billetera al portapapeles",
+    "viewGithub": "Ver en GitHub →",
+    "gameLoop": [
+      "Reclamar Sistemas",
+      "Extraer Recursos",
+      "Construir Flotas",
+      "Conquistar Vecinos",
+      "Dominar la Galaxia"
+    ]
+  },
+  "features": {
+    "galaxy": {
+      "title": "Galaxia On-chain",
+      "desc": "Cada sistema estelar, cada propietario, cada batalla — almacenados permanentemente en Stellar."
+    },
+    "combat": {
+      "title": "Combate Real",
+      "desc": "Despliega flotas, conquista vecinos, defiende territorio. Batallas resueltas por contratos Soroban."
+    },
+    "mine": {
+      "title": "Extrae Recursos",
+      "desc": "Hierro, Energía, Plasma — activos reales de Stellar negociables en el DEX de Stellar."
+    },
+    "trustless": {
+      "title": "Verdaderamente Sin Confianza",
+      "desc": "Sin claves de administrador. Sin lógica oculta. Ningún servidor controla el estado del juego. Solo contratos."
+    }
+  },
+  "sections": {
+    "recentlyActive": "Activos recientemente",
+    "leaderboard": "Clasificación",
+    "theGalaxy": "La Galaxia",
+    "yourProfile": "Tu Perfil",
+    "trade": "Comercio",
+    "battleHistory": "Historial de Batallas",
+    "recentBattles": "Batallas Recientes"
+  },
+  "footer": {
+    "openSource": "Código abierto · ",
+    "contribute": "Contribuye en GitHub",
+    "builtOn": " · Construido en ",
+    "stellar": "Stellar"
+  },
+  "galaxy": {
+    "viewportAria": "Vista del mapa de la galaxia",
+    "mapAria": "Mapa de la galaxia",
+    "title": "Sistema {{systemId}} — {{resourceType}}",
+    "unclaimed": "sin reclamar",
+    "ownedByYou": "de tu propiedad",
+    "ownedBy": "propiedad de {{owner}}",
+    "ariaLabel": "Sistema {{systemId}}, {{ownership}}, recurso {{resourceType}}{{event}}",
+    "activeEvent": ", evento activo: {{type}}"
+  },
+  "filters": {
+    "title": "Filtrar Sistemas",
+    "resource": "Recurso",
+    "allResources": "Todos los Recursos",
+    "ownership": "Propiedad",
+    "allOwnership": "Toda Propiedad",
+    "mine": "Míos",
+    "unclaimed": "Sin reclamar",
+    "others": "Otros",
+    "filterByResource": "Filtrar por recurso",
+    "filterByOwnership": "Filtrar por propiedad",
+    "reset": "Restablecer Filtros"
+  },
+  "minimap": {
+    "ariaLabel": "Minimapa de la galaxia",
+    "viewportAria": "Área de vista actual"
+  },
+  "sidebar": {
+    "title": "Sistemas Propios",
+    "empty": "Aún no se han reclamado sistemas",
+    "notConnected": "Conecta la billetera para ver tus sistemas propios",
+    "systemItem": "Sistema {{systemId}} ({{coordX}}, {{coordY}}) — {{resourceType}}",
+    "jumpToSystem": "Ir al sistema {{systemId}}"
+  }
+}

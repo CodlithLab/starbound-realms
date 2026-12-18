@@ -145,6 +145,14 @@ token-style interface (`mint`, `burn`, `transfer`, `balance`). `IRON`, `NRGY`, a
 each backed by a SAC whose admin is the `resources` contract. See
 [Stellar Asset Contract](https://developers.stellar.org/docs/tokens/stellar-asset-contract).
 
+## Season reset
+
+An admin-triggered return of the galaxy to a fresh state for a new season — for example, calling
+`galaxy-map`'s `reset_season` clears `owner` and `last_claimed` on every `StarSystem` so the map
+reopens for claiming. Each contract that holds per-season state needs its own reset step; not all
+of them have one yet. This is still a **design proposal**, not a finished feature — see
+[Seasonal Reset Design](seasonal-reset-design.md) for the current gaps.
+
 ## Simulate vs. submit
 
 Two distinct Soroban RPC steps. **Simulation** (`simulateTransaction`) executes a transaction

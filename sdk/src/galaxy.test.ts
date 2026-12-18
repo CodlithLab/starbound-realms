@@ -113,6 +113,57 @@ describe('claimSystem', () => {
   });
 });
 
+describe('scoutSystem', () => {
+  it('submits a scout_system call for the given player and system', async () => {
+    const submitTransaction = vi.fn().mockResolvedValue({ status: 'SUCCESS' });
+    const galaxy = new GalaxyClient(makeClient({ submitTransaction }));
+    const sign = vi.fn();
+
+    await galaxy.scoutSystem(PLAYER, 3, sign);
+
+    expect(submitTransaction).toHaveBeenCalledTimes(1);
+    const options = submitTransaction.mock.calls[0][0];
+    expect(options.sourceAddress).toBe(PLAYER);
+    expect(options.sign).toBe(sign);
+  });
+});
+
+describe('getScouted', () => {
+  it('calls get_scouted with the player address and returns the id list', async () => {
+    const simulateReadCall = vi.fn().mockResolvedValue([1, 4]);
+    const galaxy = new GalaxyClient(makeClient({ simulateReadCall }));
+
+    const scouted = await galaxy.getScouted(PLAYER);
+
+    expect(scouted).toEqual([1, 4]);
+    expect(simulateReadCall).toHaveBeenCalledWith(GALAXY_MAP, 'get_scouted', [expect.anything()]);
+  });
+});
+
+describe('isScoutedBy', () => {
+  it('calls is_scouted_by with the player address and system id', async () => {
+    const simulateReadCall = vi.fn().mockResolvedValue(true);
+    const galaxy = new GalaxyClient(makeClient({ simulateReadCall }));
+
+    const result = await galaxy.isScoutedBy(PLAYER, 3);
+
+    expect(result).toBe(true);
+    expect(simulateReadCall).toHaveBeenCalledWith(GALAXY_MAP, 'is_scouted_by', [
+      expect.anything(),
+      expect.anything(),
+    ]);
+  });
+
+  it('returns false when the player has not scouted the system', async () => {
+    const simulateReadCall = vi.fn().mockResolvedValue(false);
+    const galaxy = new GalaxyClient(makeClient({ simulateReadCall }));
+
+    const result = await galaxy.isScoutedBy(PLAYER, 3);
+
+    expect(result).toBe(false);
+  });
+});
+
 describe('getPlayerSystemsPage', () => {
   it('calls get_player_systems_page with the address, offset and page size', async () => {
     const simulateReadCall = vi.fn().mockResolvedValue([5, 9]);

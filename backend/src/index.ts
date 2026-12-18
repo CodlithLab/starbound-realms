@@ -77,6 +77,7 @@ app.use(standardLimiter);
 
 app.get('/health/liveness', (req, res) => handleLivenessCheck(req, res));
 app.get('/health/readiness', (req, res) => void handleReadinessCheck(req, res, db));
+app.get('/health/deep', (req, res) => void handleHealthCheck(req, res, db));
 app.get('/health', (req, res) => void handleHealthCheck(req, res, db));
 app.get('/metrics', createMetricsHandler(db));
 app.use('/galaxy', createGalaxyRouter(db));
@@ -201,8 +202,9 @@ async function handleReadinessCheck(_req: express.Request, res: express.Response
 }
 
 /**
- * Combined health check (legacy): checks both liveness and readiness.
- * Returns 200 if all checks pass, 503 if any dependency is unavailable.
+ * Combined health check: pings the database and the Soroban RPC endpoint and
+ * returns per-dependency status plus an overall 200/503. Backs both `/health`
+ * (legacy) and `/health/deep`.
  */
 async function handleHealthCheck(_req: express.Request, res: express.Response, pool: Pool) {
   const checks: Record<string, string> = { database: 'ok', rpc: 'ok' };

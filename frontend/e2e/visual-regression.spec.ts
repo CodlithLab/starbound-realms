@@ -74,6 +74,37 @@ async function mockBackend(page: Page): Promise<void> {
       body: JSON.stringify({ systems: GALAXY_ROWS, pagination: null }),
     })
   );
+
+  await page.route(`${BACKEND_URL}/trades*`, (route) =>
+    route.fulfill({
+      headers: cors,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        trades: [
+          {
+            offer_id: 1,
+            maker: PLAYER_ADDRESS,
+            offer_resource: 'Iron',
+            offer_amount: '10',
+            want_resource: 'Energy',
+            want_amount: '5',
+            status: 'open',
+            created_at: 0,
+          },
+          {
+            offer_id: 2,
+            maker: 'G' + 'B'.repeat(55),
+            offer_resource: 'Plasma',
+            offer_amount: '2',
+            want_resource: 'Iron',
+            want_amount: '20',
+            status: 'open',
+            created_at: 0,
+          },
+        ],
+      }),
+    })
+  );
 }
 
 /** Connects the simulated wallet and waits until the game view is showing. */
@@ -141,6 +172,16 @@ for (const theme of THEMES) {
       await expect(drawer).toBeVisible();
 
       await expect(drawer).toHaveScreenshot(snapshotName('system-drawer', theme), SNAPSHOT_OPTIONS);
+    });
+
+    test('trade view offer list', async ({ page }) => {
+      await connectWallet(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+
+      const offerList = page.getByRole('list', { name: 'Open trade offers' });
+      await expect(offerList).toBeVisible();
+
+      await expect(offerList).toHaveScreenshot(snapshotName('trade-view-offer-list', theme), SNAPSHOT_OPTIONS);
     });
   });
 }

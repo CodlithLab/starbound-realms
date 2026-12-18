@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CircuitBreaker, CircuitState } from './circuitBreaker';
+import { createMetricsHandler, resetMetrics } from '../api/routes/metrics';
+import express from 'express';
+import request from 'supertest';
+import type { Pool } from 'pg';
 
 describe('CircuitBreaker', () => {
   let breaker: CircuitBreaker;
@@ -139,6 +143,29 @@ describe('CircuitBreaker', () => {
       }
       
       expect(onStateChange).toHaveBeenCalledWith(CircuitState.Open);
+    });
+  });
+
+  describe('Circuit breaker trip metric', () => {
+    beforeEach(() => {
+      resetMetrics();
+    });
+
+    it('increments the indexer_circuit_breaker_trips_total counter when the circuit opens', async () => {
+      const fn = vi.fn().mockRejectedValue(new Error('RPC down'));
+
+      for (let i = 0; i < failureThreshold; i++) {
+        await expect(breaker.execute(fn)).rejects.toThrow();
+      }
+
+      expect(breaker.getState()).toBe(CircuitState.Open);
+
+      const app = express();
+      const mockPool = {} as Pool;
+      app.get('/metrics', createMetricsHandler(mockPool));
+      const res = await request(app).get('/metrics');
+
+      expect(res.text).toContain('indexer_circuit_breaker_trips_total 1');
     });
   });
 

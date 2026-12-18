@@ -20,16 +20,51 @@ describe('Health endpoints', () => {
     // Readiness endpoint
     app.get('/health/readiness', async (_req, res) => {
       const checks: Record<string, string> = { database: 'ok' };
-      
+
       try {
         await db.query('SELECT 1');
       } catch {
         checks.database = 'unreachable';
       }
-      
+
       const ready = Object.values(checks).every((v) => v === 'ok');
       res.status(ready ? 200 : 503).json({
         status: ready ? 'ready' : 'not_ready',
+        checks,
+        timestamp: new Date().toISOString(),
+      });
+    });
+
+    // Deep health endpoint: checks DB and RPC connectivity per-dependency.
+    app.get('/health/deep', async (_req, res) => {
+      const checks: Record<string, string> = { database: 'ok', rpc: 'ok' };
+
+      try {
+        await db.query('SELECT 1');
+      } catch {
+        checks.database = 'unreachable';
+      }
+
+      const rpcUrl = process.env.SOROBAN_RPC_URL;
+      if (!rpcUrl) {
+        checks.rpc = 'not_configured';
+      } else {
+        try {
+          const rpc = await fetch(rpcUrl, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getLatestLedger', params: {} }),
+            signal: AbortSignal.timeout(3000),
+          });
+          if (!rpc.ok) checks.rpc = 'unreachable';
+        } catch {
+          checks.rpc = 'unreachable';
+        }
+      }
+
+      const healthy = Object.values(checks).every((v) => v === 'ok');
+      res.status(healthy ? 200 : 503).json({
+        status: healthy ? 'ok' : 'degraded',
         checks,
         timestamp: new Date().toISOString(),
       });
@@ -71,6 +106,44 @@ describe('Health endpoints', () => {
       
       expect(response.body).toHaveProperty('timestamp');
       expect(new Date(response.body.timestamp)).toBeInstanceOf(Date);
+    });
+  });
+
+  describe('GET /health/deep', () => {
+    it('returns 200 with per-dependency status when database is reachable and RPC is not configured', async () => {
+      const response = await request(app).get('/health/deep');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toHaveProperty('status', 'ok');
+      expect(response.body.checks.database).toBe('ok');
+      expect(response.body.checks).toHaveProperty('rpc');
+    });
+
+    it('returns 503 and marks the database unreachable when the DB dependency fails', async () => {
+      const brokenApp = express();
+      const brokenDb = { query: () => Promise.reject(new Error('connection refused')) } as unknown as Pool;
+
+      brokenApp.get('/health/deep', async (_req, res) => {
+        const checks: Record<string, string> = { database: 'ok', rpc: 'ok' };
+        try {
+          await brokenDb.query('SELECT 1');
+        } catch {
+          checks.database = 'unreachable';
+        }
+        checks.rpc = 'not_configured';
+        const healthy = Object.values(checks).every((v) => v === 'ok');
+        res.status(healthy ? 200 : 503).json({
+          status: healthy ? 'ok' : 'degraded',
+          checks,
+          timestamp: new Date().toISOString(),
+        });
+      });
+
+      const response = await request(brokenApp).get('/health/deep');
+
+      expect(response.status).toBe(503);
+      expect(response.body.status).toBe('degraded');
+      expect(response.body.checks.database).toBe('unreachable');
     });
   });
 
